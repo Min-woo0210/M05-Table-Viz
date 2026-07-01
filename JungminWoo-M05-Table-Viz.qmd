@@ -1,0 +1,273 @@
+---
+title: "M05-Visualizing Data with Tables"
+author: "Your Name"
+date: '`r format(Sys.time())`'
+format: 
+  html: 
+    toc: true
+    toc-depth: 3
+    toc-expand: 2
+    number-sections: true
+    code-link: true
+    code-fold: true
+    code-tools: true
+    code-overflow: wrap
+    embed-resources: true
+    theme: flatly
+editor: visual
+execute: 
+  freeze: auto
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(gt)
+library(gtExtras)
+
+set.seed(2026)
+```
+
+# Introduction
+
+This report reflects on Module 5: *Visualizing Data with Tables*. It walks through what I learned from the assigned videos, demonstrates HTML formatting features available in Quarto, and builds a polished summary table using the `gt` and `gtExtras` packages on the synthetic dataset introduced this week.
+
+> "A table is a chart that refuses to hide its numbers." This module pushed me to think about *when* that honesty is an advantage rather than a limitation.
+
+# Reflection Essay
+
+## Prompt: Summarize what you learned from the videos you watched.
+
+*(Prompt as given: "Summarize what you learned from the videos you watched.")*
+
+**Response:**
+
+\[PERSONALIZE THIS — replace with your own summary.\] From the videos this week, I learned that `gt` treats a table as a layered grammar, similar in spirit to `ggplot2`'s grammar of graphics: you start with a data frame, declare it as a `gt` object, and then progressively add layers such as headers, spanners, formatting, and styling. I also learned that `gtExtras` builds on top of `gt` to provide convenience wrappers — things like inline sparklines, bar charts, icon-based indicators, and pre-built themes — that would otherwise take many lines of custom `gt` code to replicate.
+
+## Prompt: What did you like about the `gt` and `gtExtras` packages demonstrated in the videos?
+
+*(Prompt as given: "What did you like about the gt and gtExtras packages demonstrated in the videos?")*
+
+**Response:**
+
+\[PERSONALIZE THIS.\] I appreciated that `gt` separates *data wrangling* from *table presentation* — you finish shaping the data with `dplyr` first, then hand it to `gt`, which keeps the code readable. `gtExtras::gt_plt_bar()` and `gt_sparkline()` stood out because they let a single table cell carry a miniature visualization, which is something a plain `dplyr::summarize()` output cannot do.
+
+## Prompt: How do tables complement charts for data visualization?
+
+*(Prompt as given: "How do tables complement charts for data visualization?")*
+
+**Response:**
+
+Charts are excellent for showing overall shape — trend, distribution, or relative magnitude — at a glance, but they compress or hide exact values. Tables complement charts by preserving precision: a reader can look up an exact number, compare it against a footnote or benchmark, and audit the underlying figure. Modern table packages like `gt`/`gtExtras` blur this boundary further by embedding small charts (sparklines, bar cells) directly inside table cells, so a single artifact can deliver both the precise value and its visual context simultaneously.
+
+## Prompt: Under what circumstances would you prefer to use tables rather than charts to visualize data?
+
+*(Prompt as given: "Under what circumstances would you prefer to use tables rather than charts to visualize data?")*
+
+**Response:**
+
+I would prefer a table over a chart when:
+
+-   The audience needs to look up **exact values** (e.g., financial figures, KPIs for a report appendix).
+-   There are **many variables of mixed type** (text, currency, percentages) that don't reduce to a single visual encoding.
+-   The number of categories is **too small** for a chart to add value (e.g., comparing 2–3 groups on 4–5 metrics is often clearer as a small table than as several bar charts).
+-   **Precision and traceability** matter more than pattern recognition, such as in a compliance or audit context.
+
+# Formatting Feature Showcase
+
+This section demonstrates several native Quarto/HTML formatting features.
+
+## Text formatting and lists
+
+Quarto supports **bold**, *italic*, ***bold italic***, `inline code`, and ~~strikethrough~~ text.
+
+Ordered list:
+
+1.  Import data
+2.  Wrangle with `dplyr`
+3.  Build the table with `gt`
+
+Unordered list:
+
+-   Formatting
+-   Wrangling
+-   Presentation
+
+## Blockquote
+
+> Good tables are read, not just looked at. — a paraphrase of a common data-viz teaching point.
+
+## Callout blocks
+
+::: callout-note
+`gt` tables render as self-contained HTML widgets, so they survive copy-paste into most web-based LMS submissions.
+:::
+
+::: callout-tip
+Use `gtExtras::gt_theme_*()` functions to apply a full visual theme in one line instead of styling each element manually.
+:::
+
+::: callout-warning
+`fmt_currency()` and `fmt_percent()` must be applied *after* any `group_by()`/`summarize()` wrangling is complete and the data has been passed into `gt()`.
+:::
+
+## Cross-referencing
+
+@tbl-summary below shows the grouped summary table, and @fig-placeholder illustrates a simple companion chart.
+
+# Data Preparation
+
+## Synthetic dataset
+
+::: callout-important
+This is a **synthetic stand-in dataset** built to match the structure of a typical MSDM-style customer/sales dataset. Replace the data-generation chunk below with `read_csv()` (or similar) pointing to your actual course dataset if you have the real file — the rest of the `gt`/`gtExtras` code will work unchanged as long as column names match.
+:::
+
+```{r}
+#| label: generate-data
+
+n <- 200
+
+customers <- tibble(
+  customer_id = 1:n,
+  region      = sample(c("North", "South", "East", "West"), n, replace = TRUE),
+  segment     = sample(c("Consumer", "Corporate", "Home Office"), n, replace = TRUE,
+                        prob = c(0.5, 0.3, 0.2)),
+  sales       = round(rgamma(n, shape = 4, scale = 150), 2),
+  profit      = round(rnorm(n, mean = 40, sd = 60), 2),
+  satisfaction = pmin(5, pmax(1, round(rnorm(n, mean = 3.8, sd = 0.9)))),
+  order_month  = sample(1:12, n, replace = TRUE)
+)
+
+glimpse(customers)
+```
+
+## Wrangling: group by segment
+
+```{r}
+#| label: wrangle
+
+#| label: wrangle
+
+monthly_by_segment <- customers |>
+  group_by(segment, order_month) |>
+  summarize(monthly_total = sum(sales), .groups = "drop") |>
+  arrange(segment, order_month) |>
+  group_by(segment) |>
+  summarize(monthly_sales = list(monthly_total), .groups = "drop")
+
+segment_summary <- customers |>
+  group_by(segment) |>
+  summarize(
+    n_orders          = n(),
+    avg_sales         = mean(sales),
+    total_sales       = sum(sales),
+    avg_profit        = mean(profit),
+    avg_satisfaction  = mean(satisfaction),
+    .groups = "drop"
+  ) |>
+  left_join(monthly_by_segment, by = "segment") |>
+  arrange(desc(total_sales))
+
+segment_summary
+```
+
+# Summary Table with `gt` and `gtExtras` {#tbl-summary}
+
+The table below combines numeric formatting, an embedded sparkline (a "small chart" inside the table), color-scaled cells, spanner labels, a stub head label, relabeled columns, a title/subtitle, a source note, and a footnote — satisfying the minimum requirements for this section.
+
+```{r}
+#| label: tbl-summary
+#| tbl-cap: "Customer segment performance summary (synthetic data)"
+
+segment_summary |>
+  gt(rowname_col = "segment") |>
+  tab_header(
+    title = md("**Customer Segment Performance Summary**"),
+    subtitle = "Synthetic MSDM-style customer data, current period"
+  ) |>
+  tab_stubhead(label = "Segment") |>
+  cols_label(
+    n_orders         = "Orders",
+    avg_sales        = "Avg. Sales",
+    total_sales      = "Total Sales",
+    avg_profit       = "Avg. Profit",
+    avg_satisfaction = "Avg. Satisfaction",
+    monthly_sales    = "Monthly Trend"
+  ) |>
+  tab_spanner(
+    label = "Sales Metrics",
+    columns = c(n_orders, avg_sales, total_sales)
+  ) |>
+  tab_spanner(
+    label = "Profitability & Satisfaction",
+    columns = c(avg_profit, avg_satisfaction)
+  ) |>
+  fmt_currency(columns = c(avg_sales, total_sales, avg_profit), decimals = 2) |>
+  fmt_number(columns = avg_satisfaction, decimals = 2) |>
+  gt_plt_sparkline(column = monthly_sales, type = "shaded", label = FALSE) |>
+  data_color(
+    columns = avg_profit,
+    palette = c("#f28e8e", "#ffffff", "#8ecf8e"),
+    domain = c(min(segment_summary$avg_profit), max(segment_summary$avg_profit))
+  ) |>
+  tab_source_note(source_note = "Source: Synthetic dataset generated for M05 assignment demonstration.") |>
+  tab_footnote(
+    footnote = "Average satisfaction is on a 1–5 scale, rounded to the nearest whole rating before averaging.",
+    locations = cells_column_labels(columns = avg_satisfaction)
+  ) |>
+  tab_footnote(
+    footnote = "Monthly Trend shows relative sales across the 12 simulated order months.",
+    locations = cells_column_labels(columns = monthly_sales)
+  ) |>
+  gt_theme_espn()
+```
+
+::: panel-tabset
+## By Segment
+
+The table above is grouped by `segment`.
+
+## By Region
+
+```{r}
+customers |>
+  group_by(region) |>
+  summarize(
+    n_orders = n(),
+    avg_sales = mean(sales),
+    avg_profit = mean(profit),
+    .groups = "drop"
+  ) |>
+  arrange(desc(avg_sales)) |>
+  gt(rowname_col = "region") |>
+  tab_header(title = "Performance by Region") |>
+  fmt_currency(columns = c(avg_sales, avg_profit), decimals = 2) |>
+  gt_theme_nytimes()
+```
+:::
+
+## Companion chart {#fig-placeholder}
+
+```{r}
+#| label: fig-placeholder
+#| fig-cap: "Total sales by segment (companion chart to Table @tbl-summary)"
+
+ggplot(segment_summary, aes(x = fct_reorder(segment, total_sales), y = total_sales)) +
+  geom_col(fill = "#2c7fb8") +
+  coord_flip() +
+  labs(x = "Segment", y = "Total Sales ($)") +
+  theme_minimal()
+```
+
+# Why This Table Belongs in the MSDM Project
+
+**Response:**
+
+This kind of segment-level `gt` summary table is worth including in the MSDM project's written report or presentation because it condenses several metrics — order volume, average and total sales, profitability, and satisfaction — into one compact, decision-ready artifact rather than requiring three or four separate charts. Stakeholders reading a written report often want to look up a specific number (e.g., "what was average profit for Corporate?") without hunting through a chart's axis; a well-labeled table with spanners, formatted currency, and a source note answers that instantly while the embedded sparkline still preserves the shape of the monthly trend. It also reads cleanly in both a slide appendix and a printed/PDF report, unlike an interactive chart.
+
+# 
